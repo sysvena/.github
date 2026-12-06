@@ -7,6 +7,6 @@
     "picomatch": "4.0.7"
   },
   "devDependencies": {
-    "@changesets/git": "4.0.1"
+    "@changesets/git": "4.0.2"
   }
 }
