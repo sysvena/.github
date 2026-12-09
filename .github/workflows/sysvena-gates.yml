@@ -56,7 +56,11 @@ jobs:
   # The gates that run no code from the PR (see the header).
   gates:
     name: Gates
-    runs-on: ubuntu-latest
+    # The organization variable names the self-hosted runner of the sysvena CI
+    # host (decision 31, sysvena/org-settings runners.tf). Only the private
+    # repositories of the runner group see it; any other repository, this
+    # public one among them, runs on GitHub's runner.
+    runs-on: ${{ vars.CI_RUNNER_LIGHT || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -663,7 +667,8 @@ jobs:
   # and Agent rules share one checkout and one install.
   repo-checks:
     name: Repo checks
-    runs-on: ubuntu-latest
+    # The same runner as the Gates job (see there).
+    runs-on: ${{ vars.CI_RUNNER_LIGHT || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read

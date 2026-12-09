@@ -76,6 +76,15 @@ and each job's summary lists every gate as passed, failed, not run (a step it
 needs failed) or did not apply. Two jobs, not one per gate, because GitHub
 bills every job as at least one whole minute.
 
+Both jobs run on the runner named by the organization variable
+`CI_RUNNER_LIGHT`: a self-hosted runner of the sysvena CI host, one fresh
+virtual machine per job (decision 31; the runner group and the variable are in
+`sysvena/org-settings`, `runners.tf`). Only the private repositories of the
+runner group see the variable; every other repository, this public one among
+them, gets GitHub's `ubuntu-latest`. The end-to-end test checks that the jobs
+asked for the runner the canary's variable names and, for a self-hosted one,
+that it came from the runner group `sysvena-ci`.
+
 Gates:
 
 - **PR title** — `<type>(<area>): <summary>`, at most 72 characters; type

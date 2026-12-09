@@ -89,6 +89,15 @@ log "Testing $source_repo@$candidate on $canary (ruleset $canary_ruleset)."
 
 main_sha=$(gh_read "repos/$canary/git/ref/heads/main" --jq .object.sha)
 node_wanted=$(gh_read "repos/$canary/contents/.nvmrc?ref=$main_sha" --jq .content | base64 -d | tr -d '[:space:]')
+# The runner the gates jobs must ask for: the organization variable
+# CI_RUNNER_LIGHT when the canary sees it (sysvena/org-settings runners.tf),
+# else GitHub's ubuntu-latest. A self-hosted runner must come from the runner
+# group sysvena-ci. Without this check a variable the run cannot read would
+# go unnoticed: the jobs would quietly run on GitHub's runner.
+runner_wanted=$(gh_read "repos/$canary/actions/organization-variables" --paginate \
+  --jq '.variables[] | select(.name == "CI_RUNNER_LIGHT") | .value')
+runner_wanted=${runner_wanted:-ubuntu-latest}
+log "Gates jobs must run on: $runner_wanted"
 gh_read "repos/$canary/labels/bug" > /dev/null 2>&1 \
   || gh_write label_exists bug -- -X POST "repos/$canary/labels" -f name=bug -f color=d73a4a > /dev/null
 
@@ -158,6 +167,11 @@ job_log() {
 
 job_result() { # <run id> <attempt> <job name>
   gh_read "repos/$canary/actions/runs/$1/attempts/$2/jobs" --jq ".jobs[] | select(.name == \"$3\") | .conclusion"
+}
+
+job_runner() { # <run id> <attempt> <job name>: "<labels asked for>@<runner group>"
+  gh_read "repos/$canary/actions/runs/$1/attempts/$2/jobs" \
+    --jq ".jobs[] | select(.name == \"$3\") | \"\\(.labels | join(\",\"))@\\(.runner_group_name // \"\")\""
 }
 
 # The steps of each gate, by step name as GitHub reports them: "<gate> job|steps
@@ -261,6 +275,13 @@ expect() {
     check "$label: repo checks say \"$repo_message\"" grep -qF -- "$repo_message" <<< "$repo_log"
   fi
   check "$label: ran $candidate" grep -qF "sysvena gates version: $candidate" <<< "$gates_log"
+  for job in "Gates" "Repo checks"; do
+    got=$(job_runner "$run" "$attempt" "$job")
+    check "$label: job $job asked for $runner_wanted (got ${got%@*})" [ "${got%@*}" = "$runner_wanted" ]
+    if [ "$runner_wanted" != ubuntu-latest ]; then
+      check "$label: job $job ran in the runner group sysvena-ci (got ${got##*@})" [ "${got##*@}" = sysvena-ci ]
+    fi
+  done
   check "$label: Node v$node_wanted from .nvmrc" grep -qx "Node v$node_wanted" <<< "$repo_log"
   # The step itself, not its output: the canary's stand-in and the lessons
   # check of the Open Mercato template print different lines.
