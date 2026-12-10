@@ -47,8 +47,6 @@ ref_gone() { # only a 404 means gone; any other failure is not an answer
   grep -qE 'HTTP 404\b' <<< "$err"
 }
 # shellcheck disable=SC2329
-file_is() { [ "$(gh_read "repos/$canary/contents/$2?ref=$1" --jq .content | base64 -d)" = "$3" ]; }
-# shellcheck disable=SC2329
 pr_of() { # prints the number of the open PR from that branch
   local n
   n=$(gh_read "repos/$canary/pulls?head=$org:$1&state=open" --jq '.[0].number // empty') && [ -n "$n" ] && echo "$n"
@@ -88,6 +86,7 @@ pinned=$(gh_read "orgs/$org/rulesets/$ruleset_id" --jq '.rules[] | select(.type 
 log "Testing $source_repo@$candidate on $canary (ruleset $canary_ruleset)."
 
 main_sha=$(gh_read "repos/$canary/git/ref/heads/main" --jq .object.sha)
+main_tree=$(gh_read "repos/$canary/git/commits/$main_sha" --jq .tree.sha)
 node_wanted=$(gh_read "repos/$canary/contents/.nvmrc?ref=$main_sha" --jq .content | base64 -d | tr -d '[:space:]')
 # The runner the gates jobs must ask for: the organization variable
 # CI_RUNNER_LIGHT when the canary sees it (sysvena/org-settings runners.tf),
@@ -108,25 +107,31 @@ default_body() {
     "$source_repo" "$candidate" "tests/e2e/gates-e2e.sh"
 }
 
-# open_pr <n> <title> <path=content>...: branch from main, one commit per file,
-# PR. Sets PR_NUMBER and PR_SHA (globals, so the cleanup list stays in this
+# open_pr <n> <title> <path=content>...: one commit on main with those files,
+# its branch, PR. Sets PR_NUMBER and PR_SHA (globals, so the cleanup list stays in this
 # shell; do not call it in a subshell).
 open_pr() {
-  local n=$1 title=$2 branch="e2e/$stamp/$1" spec path old
-  local -a sha_arg
+  local n=$1 title=$2 branch="e2e/$stamp/$1" spec tree
+  local -a entries=()
   shift 2
   branches+=("$branch")
-  gh_write ref_at "$branch" "$main_sha" -- -X POST "repos/$canary/git/refs" -f "ref=refs/heads/$branch" -f "sha=$main_sha" > /dev/null
+  # All files go into one commit, made with the Git database API (tree, commit,
+  # then the branch), so the head commit is known before the branch exists and
+  # is never read back: a read of the branch right after writing files to it
+  # once returned the commit before the last one (promotion of 6960430,
+  # 2026-12-10). Each file ends with a newline. Creating a tree or a commit
+  # again after a failed try only leaves an unreferenced object, so both are
+  # retried as idempotent.
   for spec in "$@"; do
-    path=${spec%%=*}
-    # Replacing an existing file needs its blob sha.
-    sha_arg=()
-    old=$(gh_read "repos/$canary/contents/$path?ref=$branch" --jq .sha 2> /dev/null) && sha_arg=(-f "sha=$old")
-    gh_write file_is "$branch" "$path" "${spec#*=}" -- \
-      -X PUT "repos/$canary/contents/$path" -f "message=test: e2e $stamp $n" -f "branch=$branch" \
-      -f "content=$(printf '%s\n' "${spec#*=}" | base64 | tr -d '\n')" "${sha_arg[@]}" > /dev/null
+    entries+=("$(jq -n --arg path "${spec%%=*}" --arg content "${spec#*=}"$'\n' \
+      '{path: $path, mode: "100644", type: "blob", content: $content}')")
   done
-  PR_SHA=$(gh_read "repos/$canary/git/ref/heads/$branch" --jq .object.sha)
+  tree=$(jq -n --arg base "$main_tree" '{base_tree: $base, tree: $ARGS.positional}' --jsonargs "${entries[@]}" \
+    | gh_write false -- -X POST "repos/$canary/git/trees" --input - --jq .sha)
+  PR_SHA=$(jq -n --arg message "test: e2e $stamp $n" --arg tree "$tree" --arg parent "$main_sha" \
+    '{message: $message, tree: $tree, parents: [$parent]}' \
+    | gh_write false -- -X POST "repos/$canary/git/commits" --input - --jq .sha)
+  gh_write ref_at "$branch" "$PR_SHA" -- -X POST "repos/$canary/git/refs" -f "ref=refs/heads/$branch" -f "sha=$PR_SHA" > /dev/null
   PR_NUMBER=$(gh_write pr_of "$branch" -- -X POST "repos/$canary/pulls" -f "title=$title" -f "head=$branch" -f base=main \
     -f "body=${PR_BODY-$(default_body)}" --jq .number)
   prs+=("$PR_NUMBER")
@@ -360,16 +365,6 @@ log "5. Development dependency with a known vulnerability (lodash 4.17.20)"
 open_pr 5 "feat: e2e vulnerable dev dependency" "$(package_json 5 '{}' '{"lodash": "4.17.20"}')" "$(changeset 5)"
 run=$(wait_run "$PR_SHA" 1)
 DR_WANT=failure DR_MESSAGE=GHSA-35jh-r3h4-6jhm expect "5" "$run" 1 success success
-
-log "5b. Dependency with a reviewed advisory (glob 10.5.0, GHSA-3g3m-2fjr-6pw4 in ALLOW_GHSAS)"
-open_pr 5b "feat: e2e reviewed advisory" "$(package_json 5b '{"glob": "10.5.0"}' '{}')" "$(changeset 5b)"
-run=$(wait_run "$PR_SHA" 1)
-DR_MESSAGE="Every added dependency has a detected licence or a reviewed exception." expect "5b" "$run" 1 success success
-
-log "5c. Dependency with a reviewed advisory (minimatch 10.2.6, GHSA-g3hv-75wg-m249 in ALLOW_GHSAS)"
-open_pr 5c "feat: e2e second reviewed advisory" "$(package_json 5c '{"minimatch": "10.2.6"}' '{}')" "$(changeset 5c)"
-run=$(wait_run "$PR_SHA" 1)
-DR_MESSAGE="Every added dependency has a detected licence or a reviewed exception." expect "5c" "$run" 1 success success
 
 log "5d. Dependency whose advisory was withdrawn needs no entry (picomatch 2.3.2, GHSA-fc5q-39xc-vjpf, withdrawn 2026-11-18)"
 open_pr 5d "feat: e2e withdrawn advisory" "$(package_json 5d '{"picomatch": "2.3.2"}' '{}')" "$(changeset 5d)"

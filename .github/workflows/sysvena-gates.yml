@@ -78,32 +78,10 @@ jobs:
       # sysvena/.github are reported the same way; each one gets its own
       # entry (a purl names the owner, but one entry per workflow keeps the
       # list explicit).
-      # Advisories that cannot be fixed yet, each with the review behind it.
-      #   GHSA-3g3m-2fjr-6pw4 (glob >= 9.0.0, <= 14.0.1, moderate): an aborted
-      #     async walk keeps reading directories. Fixed only in glob 14.0.2;
-      #     every Mercato 0.9.0 app gets glob 10 (archiver-utils, ^10) and 13
-      #     (jest, test-exclude, ^13), as upstream main does. No caller uses
-      #     an AbortSignal: archiver-utils calls glob.sync only, Mercato
-      #     imports glob in build scripts only, jest is a dev tool. GitHub
-      #     shows the alert with the scope runtime. Reviewed by the
-      #     maintainer 2026-11-17; re-check at the Mercato 0.10.0 upgrade
-      #     (plan sysvena/sysvena#12).
-      #   GHSA-g3hv-75wg-m249 (minimatch >= 7.0.0, < 11.0.1, moderate): an
-      #     attacker-controlled pattern makes the optimizer grow without
-      #     bound. Fixed only in minimatch 11, which removes APIs (makeRe,
-      #     regexp, AST); glob moved to it only in its major 14, so it cannot
-      #     be forced. Every Mercato 0.9.0 app gets 10 (jest through glob 13
-      #     and test-exclude, typescript-eslint 8.72, @ts-morph/common 0.29.0)
-      #     and 9 (testcontainers -> archiver -> glob 10), all development
-      #     and test tools whose patterns come from code or config, never
-      #     from users; GitHub shows the alert with the scope runtime.
-      #     typescript-eslint 8.73.0 and @ts-morph/common 0.29.1
-      #     use ^11.0.1 (published 2026-11-16; the apps take them after the
-      #     5-day Yarn age gate); test-exclude 8.0.0, the latest, still uses
-      #     ^10.2.2. Reviewed by the maintainer 2026-11-17; remove when jest
-      #     and testcontainers ship a patched minimatch (plan
-      #     sysvena/sysvena#12).
-      ALLOW_GHSAS: GHSA-3g3m-2fjr-6pw4, GHSA-g3hv-75wg-m249
+      # Advisories that cannot be fixed yet, each with the review behind it
+      # (none now: the glob and minimatch ones of 2026-11-17 are fixed in the
+      # apps by Yarn resolutions, as on upstream main, since 2026-12-10).
+      ALLOW_GHSAS: ""
       LICENSE_EXCEPTIONS: |
         [
           {"purl": "pkg:npm/%40sysvena/agent-rules", "license": "NOASSERTION",
