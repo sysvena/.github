@@ -157,9 +157,7 @@ its steps in the Gates job of `sysvena-gates.yml`; in short:
 
 - **Vulnerabilities:** every severity, scopes runtime, development and unknown.
   If a vulnerability cannot be fixed, its GHSA id goes into `ALLOW_GHSAS`
-  with the review behind it, through a PR here (now: GHSA-3g3m-2fjr-6pw4,
-  glob, until the Mercato 0.10.0 upgrade; GHSA-g3hv-75wg-m249, minimatch,
-  until jest and testcontainers ship a patched version).
+  with the review behind it, through a PR here (now none).
 - **Licences:** an allow list (`ALLOW_LICENSES`) of licences that both Google's
   classification and the Blue Oak Council list rate permissive, plus
   CC-BY-4.0 for data. A dependency whose licence the dependency graph cannot

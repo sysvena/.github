@@ -118,9 +118,10 @@ open_pr() {
   # All files go into one commit, made with the Git database API (tree, commit,
   # then the branch), so the head commit is known before the branch exists and
   # is never read back: a read of the branch right after writing files to it
-  # once returned the commit before the last one (5c, 2026-12-10). Each file
-  # ends with a newline. Creating a tree or a commit again after a failed try
-  # only leaves an unreferenced object, so both are retried as idempotent.
+  # once returned the commit before the last one (promotion of 6960430,
+  # 2026-12-10). Each file ends with a newline. Creating a tree or a commit
+  # again after a failed try only leaves an unreferenced object, so both are
+  # retried as idempotent.
   for spec in "$@"; do
     entries+=("$(jq -n --arg path "${spec%%=*}" --arg content "${spec#*=}"$'\n' \
       '{path: $path, mode: "100644", type: "blob", content: $content}')")
@@ -364,16 +365,6 @@ log "5. Development dependency with a known vulnerability (lodash 4.17.20)"
 open_pr 5 "feat: e2e vulnerable dev dependency" "$(package_json 5 '{}' '{"lodash": "4.17.20"}')" "$(changeset 5)"
 run=$(wait_run "$PR_SHA" 1)
 DR_WANT=failure DR_MESSAGE=GHSA-35jh-r3h4-6jhm expect "5" "$run" 1 success success
-
-log "5b. Dependency with a reviewed advisory (glob 10.5.0, GHSA-3g3m-2fjr-6pw4 in ALLOW_GHSAS)"
-open_pr 5b "feat: e2e reviewed advisory" "$(package_json 5b '{"glob": "10.5.0"}' '{}')" "$(changeset 5b)"
-run=$(wait_run "$PR_SHA" 1)
-DR_MESSAGE="Every added dependency has a detected licence or a reviewed exception." expect "5b" "$run" 1 success success
-
-log "5c. Dependency with a reviewed advisory (minimatch 10.2.6, GHSA-g3hv-75wg-m249 in ALLOW_GHSAS)"
-open_pr 5c "feat: e2e second reviewed advisory" "$(package_json 5c '{"minimatch": "10.2.6"}' '{}')" "$(changeset 5c)"
-run=$(wait_run "$PR_SHA" 1)
-DR_MESSAGE="Every added dependency has a detected licence or a reviewed exception." expect "5c" "$run" 1 success success
 
 log "5d. Dependency whose advisory was withdrawn needs no entry (picomatch 2.3.2, GHSA-fc5q-39xc-vjpf, withdrawn 2026-11-18)"
 open_pr 5d "feat: e2e withdrawn advisory" "$(package_json 5d '{"picomatch": "2.3.2"}' '{}')" "$(changeset 5d)"
