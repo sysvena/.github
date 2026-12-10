@@ -784,6 +784,19 @@ for job in gates repo-checks; do
   for id in $listed; do [[ " $ids " == *" $id "* ]] || missing+=" $id"; done
   report "$([ -z "$missing" ] && echo true || echo false)" "$job: summary lists only existing steps" "unknown ids:$missing"
 done
+# The summary gets only the outcomes of the steps its gates name, each from
+# the step of the same id: the whole steps context can pass the 128 KiB limit
+# of one environment string ("Argument list too long", sysvena/sysvena#159).
+policy_case "no step passes the whole steps context" \
+  '[.. | select(tag == "!!str") | select(test("(?i)toJSON\\(steps\\)"))] | length' "0"
+for job in gates repo-checks; do
+  steps_env=$(yq ".jobs.\"$job\".steps[] | select(.name == \"Summary\") | .env.STEPS" "$workflow")
+  keys=$(jq -r 'keys[]' <<< "$steps_env" 2> /dev/null | sort | tr '\n' ' ')
+  listed=$(yq ".jobs.\"$job\".steps[] | select(.name == \"Summary\") | .env.GATES" "$workflow" | sed 's/^[^=]*=//' | tr ',;' '\n' | grep -v '^$' | sort -u | tr '\n' ' ')
+  report "$([ -n "$keys" ] && [ "$keys" = "$listed" ] && echo true || echo false)" "$job: summary gets the outcome of every step its gates name, and no other" "STEPS: $keys"$'\n'"GATES: $listed"
+  wrong=$(jq -r 'to_entries[] | select(.value != {outcome: "${{ steps.\(.key).outcome }}"}) | .key' <<< "$steps_env" 2> /dev/null || echo "(STEPS is not JSON)")
+  report "$([ -z "$wrong" ] && echo true || echo false)" "$job: each summary entry is the outcome of the step of its id" "wrong entries: $wrong"
+done
 gate_ids=$(yq '.jobs.gates.steps[] | select(.name | test("^(PR title|PR description|Regression test|Dependency review|Workflow lockfile)")) | .id' "$workflow" | sort | tr '\n' ' ')
 own_ids=$(yq '.jobs.gates.steps[] | select(.name == "Summary") | .env.GATES' "$workflow" | sed 's/^[^;]*;//' | tr ',' '\n' | grep -v '^$' | sort | tr '\n' ' ')
 report "$([ "$gate_ids" = "$own_ids" ] && echo true || echo false)" "gates: every gate step is some gate's own step" "gate steps: $gate_ids"$'\n'"own:        $own_ids"
@@ -830,6 +843,10 @@ summary_case "own steps skipped: did not apply" "$tmp/gates-summary.sh" "G=a;b" 
   '{"a":{"outcome":"success"},"b":{"outcome":"skipped"}}' "| G | ➖ did not apply |"
 summary_case "own step missing from steps: did not apply" "$tmp/gates-summary.sh" "G=a;b" \
   '{"a":{"outcome":"success"}}' "| G | ➖ did not apply |"
+summary_case "own step did not run (empty outcome): did not apply" "$tmp/gates-summary.sh" "G=a;b" \
+  '{"a":{"outcome":"success"},"b":{"outcome":""}}' "| G | ➖ did not apply |"
+summary_case "a needed step did not run (empty outcome), own succeeded: passed" "$tmp/repo-summary.sh" "G=a;b" \
+  '{"a":{"outcome":""},"b":{"outcome":"success"}}' "| G | ✅ passed |"
 summary_case "cancelled counts as failed" "$tmp/repo-summary.sh" $'G=a;b\nH=;c' \
   '{"a":{"outcome":"success"},"b":{"outcome":"cancelled"},"c":{"outcome":"success"}}' "| G | ❌ failed |;| H | ✅ passed |"
 

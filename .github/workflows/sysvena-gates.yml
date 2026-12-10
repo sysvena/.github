@@ -612,10 +612,28 @@ jobs:
       # prepare it or decide whether it applies). The gate failed when one of
       # its own steps failed; it passed when its last own step succeeded; it
       # was not run when a step it needs failed; otherwise it did not apply.
+      # STEPS holds only the outcome of each step, never `toJSON(steps)`: the
+      # outputs (the PR snapshot, the dependency review comment) can pass the
+      # 128 KiB limit of one environment string, and the shell then does not
+      # start ("Argument list too long"). An outcome is empty for a step that
+      # did not run; the summary reads it as skipped.
       - name: Summary
         if: ${{ always() }}
         env:
-          STEPS: ${{ toJSON(steps) }}
+          STEPS: >-
+            {"library":{"outcome":"${{ steps.library.outcome }}"},
+             "library-move":{"outcome":"${{ steps.library-move.outcome }}"},
+             "pr":{"outcome":"${{ steps.pr.outcome }}"},
+             "title":{"outcome":"${{ steps.title.outcome }}"},
+             "description":{"outcome":"${{ steps.description.outcome }}"},
+             "changes":{"outcome":"${{ steps.changes.outcome }}"},
+             "exceptions":{"outcome":"${{ steps.exceptions.outcome }}"},
+             "review":{"outcome":"${{ steps.review.outcome }}"},
+             "licences":{"outcome":"${{ steps.licences.outcome }}"},
+             "checkout":{"outcome":"${{ steps.checkout.outcome }}"},
+             "find":{"outcome":"${{ steps.find.outcome }}"},
+             "lf-install":{"outcome":"${{ steps.lf-install.outcome }}"},
+             "lockfile":{"outcome":"${{ steps.lockfile.outcome }}"}}
           GATES: |
             PR title=library,library-move,pr;title
             PR description=library,library-move,pr;description
@@ -630,7 +648,7 @@ jobs:
             while IFS='=' read -r gate ids; do
               [ -n "$gate" ] || continue
               result=$(jq -r --arg needs "${ids%%;*}" --arg own "${ids#*;}" '
-                def outcomes($ids): . as $s | [$ids | split(",")[] | select(. != "") | $s[.].outcome // "skipped"];
+                def outcomes($ids): . as $s | [$ids | split(",")[] | select(. != "") | ($s[.].outcome // "") | if . == "" then "skipped" else . end];
                 def bad: . == "failure" or . == "cancelled";
                 outcomes($own) as $o
                 | if any($o[]; bad) then "❌ failed"
@@ -818,10 +836,25 @@ jobs:
       # prepare it or decide whether it applies). The gate failed when one of
       # its own steps failed; it passed when its last own step succeeded; it
       # was not run when a step it needs failed; otherwise it did not apply.
+      # STEPS holds only the outcome of each step, never `toJSON(steps)`: the
+      # outputs (the PR snapshot, the dependency review comment) can pass the
+      # 128 KiB limit of one environment string, and the shell then does not
+      # start ("Argument list too long"). An outcome is empty for a step that
+      # did not run; the summary reads it as skipped.
       - name: Summary
         if: ${{ always() }}
         env:
-          STEPS: ${{ toJSON(steps) }}
+          STEPS: >-
+            {"library":{"outcome":"${{ steps.library.outcome }}"},
+             "library-move":{"outcome":"${{ steps.library-move.outcome }}"},
+             "checkout":{"outcome":"${{ steps.checkout.outcome }}"},
+             "detect":{"outcome":"${{ steps.detect.outcome }}"},
+             "prepare":{"outcome":"${{ steps.prepare.outcome }}"},
+             "node":{"outcome":"${{ steps.node.outcome }}"},
+             "lessons":{"outcome":"${{ steps.lessons.outcome }}"},
+             "install":{"outcome":"${{ steps.install.outcome }}"},
+             "changeset":{"outcome":"${{ steps.changeset.outcome }}"},
+             "agent-rules":{"outcome":"${{ steps.agent-rules.outcome }}"}}
           GATES: |
             Changeset=library,library-move,checkout,node,install;prepare,changeset
             Lessons=checkout,node;lessons
@@ -834,7 +867,7 @@ jobs:
             while IFS='=' read -r gate ids; do
               [ -n "$gate" ] || continue
               result=$(jq -r --arg needs "${ids%%;*}" --arg own "${ids#*;}" '
-                def outcomes($ids): . as $s | [$ids | split(",")[] | select(. != "") | $s[.].outcome // "skipped"];
+                def outcomes($ids): . as $s | [$ids | split(",")[] | select(. != "") | ($s[.].outcome // "") | if . == "" then "skipped" else . end];
                 def bad: . == "failure" or . == "cancelled";
                 outcomes($own) as $o
                 | if any($o[]; bad) then "❌ failed"
