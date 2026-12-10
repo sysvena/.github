@@ -531,7 +531,7 @@ policy_case "allowed advisories as reviewed (none)" "$dr.env.ALLOW_GHSAS" ""
 policy_case "only the policy inputs are set" "$review | .with | keys | join(\",\")" \
   "fail-on-severity,fail-on-scopes,allow-licenses,allow-dependencies-licenses,allow-ghsas"
 policy_case "allow list as decided" "$dr.env.ALLOW_LICENSES" \
-  "MIT, MIT-0, Apache-2.0, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, BlueOak-1.0.0, Zlib, Python-2.0, AFL-2.1, AFL-3.0, CC0-1.0, Unlicense, CC-BY-4.0"
+  "MIT, MIT-0, Apache-2.0, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, BlueOak-1.0.0, Zlib, Python-2.0, PSF-2.0, AFL-2.1, AFL-3.0, CC0-1.0, Unlicense, CC-BY-4.0"
 policy_case "read-only token" "$dr.permissions | to_entries | map(.key + \"=\" + .value) | join(\",\")" "contents=read,pull-requests=read"
 # The policy comes from this workflow only: the job checks out nothing but
 # the gates library until the dependency review steps are done (the
